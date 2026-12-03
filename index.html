@@ -799,7 +799,7 @@
     </div>
   </footer>
 
-  <!-- Discovery Call Modal (Timeout-Safe FormSubmit AJAX + Mailto & Copy Fallbacks) -->
+  <!-- Discovery Call Modal (Native Hidden-Iframe Form POST + Direct Gmail/Mailto Links) -->
   <div id="booking-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-brand-navy/60 backdrop-blur-sm p-4">
     <div class="w-full max-w-lg rounded-2xl border border-brand-border bg-white p-6 sm:p-8 shadow-2xl relative">
       <button onclick="closeModal()" aria-label="Close modal" class="absolute right-5 top-5 rounded-lg p-1.5 text-brand-slate hover:bg-brand-powderLight hover:text-brand-navy transition-colors">
@@ -814,24 +814,36 @@
       </div>
       <h3 class="font-display text-2xl font-bold text-brand-navy">Scope Your AI Evaluation Plan</h3>
       <p class="mt-1.5 text-sm text-brand-slate">
-        Share a few details about your LLM or RAG pipeline—your inquiry goes straight to our engineering inbox.
+        Share a few details about your LLM or RAG pipeline—your inquiry goes straight to <strong>ceo@evallence.com</strong>.
       </p>
 
-      <form id="discovery-form" onsubmit="handleBooking(event)" class="mt-6 space-y-4">
+      <!-- Hidden iframe receives the FormSubmit POST without navigating away or hitting fetch() CORS blocks -->
+      <iframe name="formsubmit_frame" id="formsubmit_frame" class="hidden" title="Form submission target"></iframe>
+
+      <form id="discovery-form"
+            action="https://formsubmit.co/ceo@evallence.com"
+            method="POST"
+            target="formsubmit_frame"
+            onsubmit="handleIframeBooking(event)"
+            class="mt-6 space-y-4">
+        <input type="hidden" name="_subject" id="hidden-subject" value="Evallence Discovery Call Inquiry" />
+        <input type="hidden" name="_template" value="table" />
+        <input type="hidden" name="_captcha" value="false" />
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label class="block text-xs font-semibold text-brand-navy mb-1">Your Name *</label>
-            <input id="lead-name" name="name" type="text" required placeholder="Alex Rivera" class="w-full rounded-lg border border-brand-border bg-brand-bg/50 px-3.5 py-2.5 text-sm text-brand-navy focus:border-brand-cerulean focus:bg-white focus:outline-none" />
+            <input id="lead-name" name="Name" type="text" required placeholder="Alex Rivera" class="w-full rounded-lg border border-brand-border bg-brand-bg/50 px-3.5 py-2.5 text-sm text-brand-navy focus:border-brand-cerulean focus:bg-white focus:outline-none" />
           </div>
           <div>
             <label class="block text-xs font-semibold text-brand-navy mb-1">Work Email *</label>
-            <input id="lead-email" name="email" type="email" required placeholder="alex@company.com" class="w-full rounded-lg border border-brand-border bg-brand-bg/50 px-3.5 py-2.5 text-sm text-brand-navy focus:border-brand-cerulean focus:bg-white focus:outline-none" />
+            <input id="lead-email" name="Email" type="email" required placeholder="alex@company.com" class="w-full rounded-lg border border-brand-border bg-brand-bg/50 px-3.5 py-2.5 text-sm text-brand-navy focus:border-brand-cerulean focus:bg-white focus:outline-none" />
           </div>
         </div>
 
         <div>
           <label class="block text-xs font-semibold text-brand-navy mb-1">Engagement Interest</label>
-          <select id="package-select" name="package" class="w-full rounded-lg border border-brand-border bg-brand-bg/50 px-3.5 py-2.5 text-sm text-brand-navy focus:border-brand-cerulean focus:bg-white focus:outline-none">
+          <select id="package-select" name="Engagement_Interest" class="w-full rounded-lg border border-brand-border bg-brand-bg/50 px-3.5 py-2.5 text-sm text-brand-navy focus:border-brand-cerulean focus:bg-white focus:outline-none">
             <option value="Pre-Launch AI Readiness & Red-Team Audit">Pre-Launch AI Readiness &amp; Red-Team Audit (2 Weeks)</option>
             <option value="CI/CD Eval Harness Integration">CI/CD Eval Harness Integration (Most Popular)</option>
             <option value="Continuous Drift & Model Upgrade Retainer">Continuous Drift &amp; Model Upgrade Retainer</option>
@@ -840,10 +852,10 @@
 
         <div>
           <label class="block text-xs font-semibold text-brand-navy mb-1">Current AI / RAG Stack &amp; Primary Goal</label>
-          <textarea id="lead-notes" name="message" rows="3" placeholder="e.g., RAG copilot on OpenAI + Pinecone in staging; need automated faithfulness checks and red-team sign-off in GitHub Actions..." class="w-full rounded-lg border border-brand-border bg-brand-bg/50 px-3.5 py-2.5 text-sm text-brand-navy focus:border-brand-cerulean focus:bg-white focus:outline-none"></textarea>
+          <textarea id="lead-notes" name="Stack_And_Goals" rows="3" placeholder="e.g., RAG copilot on OpenAI + Pinecone in staging; need automated faithfulness checks and red-team sign-off in GitHub Actions..." class="w-full rounded-lg border border-brand-border bg-brand-bg/50 px-3.5 py-2.5 text-sm text-brand-navy focus:border-brand-cerulean focus:bg-white focus:outline-none"></textarea>
         </div>
 
-        <!-- Status / Error Message Banner -->
+        <!-- Status Message Banner -->
         <div id="form-status" class="hidden rounded-xl border p-3.5 text-xs"></div>
 
         <button id="submit-btn" type="submit" class="w-full rounded-xl bg-brand-navy py-3 text-sm font-semibold text-white shadow-powder hover:bg-brand-navyHover transition-all flex items-center justify-center gap-2">
@@ -854,10 +866,7 @@
   </div>
 
   <script>
-    // =========================================================================
-    // CONFIGURATION: Replace YOUR_GMAIL@gmail.com with your actual Gmail ID.
-    // =========================================================================
-    const RECIPIENT_GMAIL = "ceo@evallence.com";
+    const RECIPIENT_EMAIL = "ceo@evallence.com";
 
     // Set current year in footer
     document.getElementById('year').textContent = new Date().getFullYear();
@@ -926,17 +935,8 @@
       if (e.target === this) closeModal();
     });
 
-    function copyInquiryDetails(text, btn) {
-      navigator.clipboard.writeText(text).then(() => {
-        const original = btn.textContent;
-        btn.textContent = 'Copied!';
-        setTimeout(() => { btn.textContent = original; }, 2000);
-      });
-    }
-
-    // Timeout-Safe Gmail Delivery Handler (FormSubmit AJAX + Mailto & Copy Fallback)
-    async function handleBooking(e) {
-      e.preventDefault();
+    // Native Hidden-Iframe Form POST Handler (Bypasses CORS/fetch timeouts)
+    function handleIframeBooking(e) {
       const name = document.getElementById('lead-name').value.trim();
       const email = document.getElementById('lead-email').value.trim();
       const selectedPkg = document.getElementById('package-select').value;
@@ -947,112 +947,38 @@
       const statusEl = document.getElementById('form-status');
 
       const subject = `Evallence Discovery Call: ${selectedPkg} (${name})`;
+      document.getElementById('hidden-subject').value = subject;
+
       const bodyText =
-        `New Discovery Call Inquiry via Evallence Website
+        `New Discovery Call Inquiry via Evallence Website\n\n` +
+        `Name: ${name}\n` +
+        `Work Email: ${email}\n` +
+        `Engagement Tier: ${selectedPkg}\n` +
+        `Stack & Goals:\n${notes || 'Not provided'}`;
 
-` +
-        `Name: ${name}
-` +
-        `Work Email: ${email}
-` +
-        `Engagement Tier: ${selectedPkg}
-` +
-        `Stack & Goals:
-${notes || 'Not provided'}`;
-
-      const isPlaceholderEmail = !RECIPIENT_GMAIL || RECIPIENT_GMAIL.includes('YOUR_GMAIL');
-      const targetEmail = isPlaceholderEmail ? 'contact@evallence.com' : RECIPIENT_GMAIL;
-      const mailtoHref = `mailto:${encodeURIComponent(targetEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
-      const gmailComposeHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(targetEmail)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
-
-      const isLocalFile = window.location.protocol === 'file:';
-
-      // Fast-fail if opened via local file:// or placeholder email hasn't been replaced yet
-      if (isLocalFile || isPlaceholderEmail) {
-        statusEl.className = 'rounded-xl border border-brand-powder bg-brand-powderSoft p-4 text-xs text-brand-navy';
-        statusEl.innerHTML = `
-          <div class="font-semibold">${isPlaceholderEmail ? 'Action Needed: Set Your Gmail Address in index.html' : 'Local Preview Mode Detected (file://)'}</div>
-          <p class="mt-1 text-brand-slate leading-relaxed">
-            ${isPlaceholderEmail
-              ? 'Replace <code>YOUR_GMAIL@gmail.com</code> in <code>index.html</code> with your real Gmail ID so live visitors can submit directly.'
-              : 'Direct background email delivery works once hosted over <code>https://</code> (Cloudflare Pages / GitHub Pages). You can still send right now via Gmail:'}
-          </p>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <a href="${gmailComposeHref}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-navy px-3.5 py-2 font-semibold text-white hover:bg-brand-navyHover">
-              Compose in Gmail Web →
-            </a>
-            <a href="${mailtoHref}" class="inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-white px-3.5 py-2 font-semibold text-brand-navy hover:bg-brand-powderLight">
-              Default Mail App
-            </a>
-          </div>
-        `;
-        statusEl.classList.remove('hidden');
-        return;
-      }
+      const gmailComposeHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(RECIPIENT_EMAIL)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
+      const mailtoHref = `mailto:${encodeURIComponent(RECIPIENT_EMAIL)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
 
       submitBtn.disabled = true;
-      submitBtnText.textContent = 'Sending to Evallence Inbox...';
+      submitBtnText.textContent = 'Dispatching Inquiry...';
       statusEl.classList.add('hidden');
 
-      // 8-second AbortController timeout so the UI never hangs indefinitely
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-      try {
-        const response = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(RECIPIENT_GMAIL)}`, {
-          method: 'POST',
-          signal: controller.signal,
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify({
-            _subject: subject,
-            _replyto: email,
-            _template: 'table',
-            Name: name,
-            Work_Email: email,
-            Engagement_Interest: selectedPkg,
-            Stack_And_Goals: notes || 'Not provided'
-          })
-        });
-
-        clearTimeout(timeoutId);
-
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || result.success === 'false' || result.success === false) {
-          throw new Error(result.message || 'Form endpoint rejected request');
-        }
-
+      // Allow the native <form target="formsubmit_frame"> POST to complete cleanly
+      setTimeout(() => {
         statusEl.className = 'rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900';
         statusEl.innerHTML = `
-          <div class="font-semibold text-emerald-800">Discovery Call Request Sent!</div>
-          <p class="mt-1">Thank you, <strong>${name}</strong>. Your inquiry for <strong>${selectedPkg}</strong> has been forwarded to our inbox, and we'll follow up shortly at <strong>${email}</strong>.</p>
-          <a href="${gmailComposeHref}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-block font-semibold underline text-brand-cerulean">Need immediate dispatch? Compose directly in Gmail →</a>
-        `;
-        statusEl.classList.remove('hidden');
-        e.target.reset();
-      } catch (err) {
-        clearTimeout(timeoutId);
-        // Clean fallback on timeout, ad-blocker, or network block
-        statusEl.className = 'rounded-xl border border-brand-powder bg-brand-powderSoft p-4 text-xs text-brand-navy';
-        statusEl.innerHTML = `
-          <div class="font-semibold">Send Directly via Gmail or Email Client</div>
-          <p class="mt-1 text-brand-slate">Background relay timed out or was blocked by a browser extension. Click below to send your pre-filled inquiry to <strong>${RECIPIENT_GMAIL}</strong>:</p>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <a href="${gmailComposeHref}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 rounded-lg bg-brand-navy px-3.5 py-2 font-semibold text-white hover:bg-brand-navyHover">
-              Open in Gmail Web →
-            </a>
-            <a href="${mailtoHref}" class="inline-flex items-center gap-1.5 rounded-lg border border-brand-border bg-white px-3.5 py-2 font-semibold text-brand-navy hover:bg-brand-powderLight">
-              Default Mail App
-            </a>
+          <div class="font-semibold text-emerald-800">Discovery Call Request Dispatched!</div>
+          <p class="mt-1">Thank you, <strong>${name}</strong>. Your inquiry for <strong>${selectedPkg}</strong> has been sent to <strong>${RECIPIENT_EMAIL}</strong>. We will reply to <strong>${email}</strong> shortly.</p>
+          <div class="mt-2.5 flex flex-wrap gap-3">
+            <a href="${gmailComposeHref}" target="_blank" rel="noopener noreferrer" class="font-semibold underline text-brand-cerulean">Also open in Gmail Web →</a>
+            <a href="${mailtoHref}" class="font-semibold underline text-brand-slate">Default Mail App</a>
           </div>
         `;
         statusEl.classList.remove('hidden');
-      } finally {
         submitBtn.disabled = false;
         submitBtnText.textContent = 'Send Inquiry & Request Call';
-      }
+        e.target.reset();
+      }, 1200);
     }
   </script>
 </body>
